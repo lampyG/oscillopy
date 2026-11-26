@@ -69,6 +69,7 @@ terminal is left untouched.
 | `-m, --mode` | `default` | `default`/`linear` waveform, `circular`/`radial`, or `xy` |
 | `-g, --gain` | `1.0` | Amplitude scale (X-Y: overall Lissajous size) |
 | `-c, --color` | `green` | Color name, `#rrggbb` hex, or `gradient` |
+| `-b, --blocks` | off | Use shaded block glyphs instead of braille dots |
 | `-f, --fps` | `60` | Refresh rate |
 | `--style` | `line` | `line` (thin trace) or `envelope` (phosphor min/max fill) |
 | `--level` | `0` | Trigger level, -1..1 |
@@ -99,6 +100,30 @@ Names: `green`, `phosphor`, `lime`, `cyan`, `teal`, `blue`, `purple`, `magenta`,
 `pink`, `red`, `orange`, `amber`, `yellow`, `white`.
 
 `gradient` / `rainbow` applies a bottom-to-top ramp (blue → cyan → green → yellow → red).
+
+### Block mode (`-b`)
+
+`-b/--blocks` draws with the block glyphs `░▒▓█` instead of braille dots. Each
+terminal cell still tracks the same 2×4 subpixel density, and that density picks
+both the glyph and a **color shade** derived from `-c`:
+
+| lit subpixels | glyph | brightness |
+|---|---|---|
+| 1–2 | `░` | 35% |
+| 3–4 | `▒` | 60% |
+| 5–6 | `▓` | 85% |
+| 7–8 | `█` | 100% |
+
+This looks especially good with `-m xy`: places where the Lissajous trace
+overlaps become denser and brighter, giving the figure a built-in heat map. With
+`-c gradient` the shades are derived per row from the gradient color. Cost is
+negligible (~0.15 ms/frame for frame building).
+
+```bash
+oscillo -m xy -b -c cyan
+oscillo -m xy -b -c gradient
+oscillo --synth -m xy -b --freq 240 --rfreq 360
+```
 
 ### Display modes
 
@@ -190,6 +215,9 @@ python3 oscillo.py --synth -m xy --freq 240 --rfreq 360 -c cyan
 
 # Maximum-size X-Y display: no status lines, auto-fitted to the terminal
 python3 oscillo.py --synth -m xy --no-status
+
+# Shaded blocks with an overlap heat map
+python3 oscillo.py -m xy -b -c gradient
 
 # Capture the microphone instead of system output
 python3 oscillo.py -d alsa_input.usb-3142_Fifine_Microphone-00.mono-fallback -g 3

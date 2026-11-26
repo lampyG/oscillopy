@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import select
 import shutil
 import signal
@@ -55,6 +56,10 @@ GRADIENT = [
     COLORS["lime"], COLORS["yellow"], COLORS["amber"], COLORS["red"],
 ]
 
+# Block glyphs used by -b/--blocks, from lightest to densest.
+BLOCK_CHARS = ("░", "▒", "▓", "█")
+BLOCK_FACTORS = (0.35, 0.60, 0.85, 1.0)
+
 RESET = "\x1b[0m"
 HOME = "\x1b[H"
 
@@ -72,6 +77,19 @@ def color_code(value: str) -> str:
         except ValueError:
             pass
     return COLORS["green"]
+
+
+def shade_ramp(code: str) -> list[str]:
+    """Build four progressively brighter ANSI colors from a base color code."""
+    m = re.match(r"\x1b\[38;2;(\d+);(\d+);(\d+)m", code)
+    if not m:
+        code = COLORS["green"]
+        m = re.match(r"\x1b\[38;2;(\d+);(\d+);(\d+)m", code)
+    r, g, b = (int(v) for v in m.groups())
+    return [
+        f"\x1b[38;2;{int(r * f)};{int(g * f)};{int(b * f)}m"
+        for f in BLOCK_FACTORS
+    ]
 
 
 def term_size() -> tuple[int, int]:
@@ -354,6 +372,7 @@ def build_frame(
     header: str,
     footer: str,
     status: bool = True,
+    blocks: bool = False,
 ) -> str:
     out = [HOME]
     if status:
@@ -361,13 +380,38 @@ def build_frame(
         out.append("\n")
     gradient = color == "gradient"
     span = max(1, rows - 1)
-    for r in range(rows):
+
+    if blocks:
+        # One ramp per row when using a gradient, otherwise a single ramp.
         if gradient:
-            out.append(GRADIENT[(rows - 1 - r) * (len(GRADIENT) - 1) // span])
+            ramps = [shade_ramp(c) for c in GRADIENT]
         else:
-            out.append(color)
+            base_ramp = shade_ramp(color)
+
+    for r in range(rows):
         line = canvas[r * cols : (r + 1) * cols]
-        out.append("".join(chr(0x2800 | cell) if cell else " " for cell in line))
+        if blocks:
+            ramp = (
+                ramps[(rows - 1 - r) * (len(GRADIENT) - 1) // span]
+                if gradient else base_ramp
+            )
+            current = -1
+            for cell in line:
+                if cell == 0:
+                    out.append(" ")
+                    continue
+                # Density of lit braille subpixels -> glyph and color shade.
+                i = min(3, (cell.bit_count() - 1) * 4 // 8)
+                if i != current:
+                    out.append(ramp[i])
+                    current = i
+                out.append(BLOCK_CHARS[i])
+        else:
+            if gradient:
+                out.append(GRADIENT[(rows - 1 - r) * (len(GRADIENT) - 1) // span])
+            else:
+                out.append(color)
+            out.append("".join(chr(0x2800 | cell) if cell else " " for cell in line))
         out.append("\n")
     out.append(RESET)
     if status:
@@ -593,7 +637,7 @@ def run(args: argparse.Namespace) -> None:
 
             frame = build_frame(
                 canvas, cols, rows, color, header, footer,
-                status=not args.no_status,
+                status=not args.no_status, blocks=args.blocks,
             )
             sys.stdout.buffer.write(frame.encode("utf-8"))
             sys.stdout.buffer.flush()
@@ -785,6 +829,10 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("-v", "--volume", type=float, default=0.6, help="synth amplitude 0..1 (default: 0.6)")
     p.add_argument("--demo", action="store_true", help="use a synthetic signal instead of audio")
+    p.add_argument(
+        "-b", "--blocks", action="store_true",
+        help="use density-shaded block glyphs instead of braille dots",
+    )
     p.add_argument("--no-alt", action="store_true", help="do not use the alternate screen")
     p.add_argument(
         "--no-status", action="store_true",
