@@ -9,6 +9,30 @@ stay locked in place; the X-Y vectorscope uses the two channels directly. The
 trace is drawn with braille subpixels (2x4 dots per terminal cell) for high
 resolution.
 
+## Install
+
+```bash
+git clone <your-repo-url> oscillo
+cd oscillo
+./install.sh
+```
+
+The installer:
+
+- creates an isolated venv in `~/.local/share/oscillo/venv` and installs `numpy`
+  there (no system-Python conflicts, works on PEP 668 distros),
+- copies `oscillo.py` to `~/.local/share/oscillo/`,
+- creates an **`oscillo` command** at `~/.local/bin/oscillo` (this is the "alias"
+  — it works in every shell),
+- installs `parec` via `pacman`/`apt`/`dnf`/`apk` if missing (Arch: `libpulse`;
+  Debian/Fedora: `pulseaudio-utils`),
+- warns you if `~/.local/bin` is not on your `PATH`.
+
+Optional: `./install.sh --alias osc` also adds `alias osc='oscillo'` to your
+shell rc file. Use `./uninstall.sh` to remove everything the installer created.
+
+Overrides: `OSCILLO_HOME` and `OSCILLO_BIN` let you change the install locations.
+
 ## Requirements
 
 - Python 3.10+
@@ -16,15 +40,19 @@ resolution.
 - `parec` (from PulseAudio / PipeWire) for live capture
 - A UTF-8 terminal
 
+`--demo` and `--synth` work without `parec`.
+
 ## Run
 
+After installing, use `oscillo` instead of `python3 oscillo.py`:
+
 ```bash
-python3 oscillo.py              # visualize whatever is playing through the default output
-python3 oscillo.py --demo       # synthetic signal (no audio hardware needed)
-python3 oscillo.py -m radial    # circular / radial oscilloscope
-python3 oscillo.py -m xy        # stereo X-Y (Lissajous) vectorscope
-python3 oscillo.py -c gradient  # color ramp from bottom to top
-python3 oscillo.py --list-sources
+oscillo                         # visualize whatever is playing through the default output
+oscillo --demo                  # synthetic signal (no audio hardware needed)
+oscillo -m radial               # circular / radial oscilloscope
+oscillo -m xy                   # stereo X-Y (Lissajous) vectorscope
+oscillo -c gradient             # color ramp from bottom to top
+oscillo --list-sources
 ```
 
 Press **Ctrl-C** to quit. The display uses the alternate screen by default so your
