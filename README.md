@@ -12,7 +12,7 @@ resolution.
 ## Install
 
 ```bash
-git clone https://github.com/lampyG/ascillopy.git oscillo
+git clone https://github.com/lampyG/oscillopy.git oscillo
 cd oscillo
 ./install.sh
 ```
