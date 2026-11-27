@@ -307,8 +307,32 @@ def render_radial(
 
     # ~1 point per pixel of circumference keeps the trace smooth but cheap.
     npts = min(n, max(180, int(2 * np.pi * max_r)))
-    idx = (np.arange(npts) * n) // npts
-    vals = seg[idx]
+
+    # Uniform CYCLIC resampling. The old integer `floor` indexing made the
+    # last time step shorter than all the others (e.g. n=1440, npts=264 ->
+    # last index 1436, gap 4 instead of ~5.5). Sample at fractional positions
+    # and wrap the upper neighbour with modulo so every step, including the
+    # one across the seam, has exactly the same length.
+    pos = np.arange(npts, dtype=np.float64) * (n / npts)
+    i0 = np.floor(pos).astype(np.int32)
+    frac = pos - i0
+    vals = seg[i0] * (1.0 - frac) + seg[(i0 + 1) % n] * frac
+
+    # The captured window is generally not an integer number of periods, so
+    # its two ends do not join smoothly: the radius jumps and the tangent has
+    # a kink at the top. Enforce the discrete periodic C1 condition at the
+    # seam -- the step across the join must equal the mean of the steps on
+    # either side. Shift only the first/last k samples symmetrically with a
+    # cosine taper, so the rest of the waveform (and all music detail) is
+    # left untouched.
+    k = max(2, min(npts // 16, 8))
+    tail_step = vals[npts - 1] - vals[npts - 2]
+    head_step = vals[1] - vals[0]
+    delta = 0.5 * (0.5 * (tail_step + head_step) - (vals[0] - vals[npts - 1]))
+    taper = np.cos(np.linspace(0.0, np.pi / 2.0, k, endpoint=False)) ** 2
+    vals[:k] += delta * taper
+    vals[npts - k:] -= delta * taper[::-1]
+
     theta = 2 * np.pi * np.arange(npts) / npts - np.pi / 2
     radius = base_r + vals * amp
     xs = np.clip(np.rint(cx + radius * np.cos(theta)).astype(np.int32), 0, pix_w - 1)
